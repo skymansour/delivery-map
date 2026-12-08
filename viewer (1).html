@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>배송 주소 목록</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin:0; font-family: -apple-system, "Malgun Gothic", "Noto Sans KR", sans-serif; background:#f3f4f6; color:#111; }
+  @media (prefers-color-scheme: dark) { body { background:#111418; color:#eee; } .card { background:#1c2128 !important; } .addr { color:#aab !important; } }
+  header { position:sticky; top:0; background:#1d4ed8; color:#fff; padding:12px 16px; font-size:18px; font-weight:700; z-index:2; display:flex; justify-content:space-between; }
+  header small { font-weight:400; opacity:.9; }
+  .card { background:#fff; margin:10px; padding:14px; border-radius:14px; box-shadow:0 1px 3px rgba(0,0,0,.15); }
+  .card.done { opacity:.45; }
+  .card.done .name { text-decoration: line-through; }
+  .top { display:flex; align-items:center; gap:10px; }
+  .no { background:#1d4ed8; color:#fff; min-width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:700; }
+  .name { font-size:19px; font-weight:700; flex:1; word-break:keep-all; }
+  .addr { margin:8px 0 12px 40px; font-size:16px; color:#444; word-break:keep-all; }
+  .btns { display:flex; gap:8px; margin-left:40px; }
+  .btns a, .btns button { flex:1; text-align:center; padding:13px 6px; border-radius:10px; font-size:16px; font-weight:700; border:0; text-decoration:none; }
+  .map { background:#03c75a; color:#fff; }
+  .copy { background:#e5e7eb; color:#111; }
+  .chk { background:#16a34a; color:#fff; }
+  .empty { padding:30px 16px; text-align:center; line-height:1.7; }
+</style>
+</head>
+<body>
+<header><span id="title">배송 주소 목록</span><small id="count"></small></header>
+<main id="list"></main>
+<script>
+(function () {
+  // 주소는 QR 주소 뒤쪽(#)에 들어 있습니다:  #차량|이름~주소|이름~주소 ...
+  var raw = location.hash.replace(/^#/, "");
+  try { raw = decodeURIComponent(raw); } catch (e) {}
+  var parts = raw ? raw.split("|") : [];
+  var list = document.getElementById("list");
+  if (parts.length < 2) {
+    list.innerHTML = '<div class="empty">주소 정보가 없습니다.<br>인쇄물의 QR 코드를 카메라로 찍어서 열어 주세요.</div>';
+    return;
+  }
+  var title = parts.shift();
+  document.getElementById("title").textContent = title;
+  var key = "done:" + raw;
+  var done = {};
+  try { done = JSON.parse(localStorage.getItem(key) || "{}"); } catch (e) {}
+
+  function esc(s) { return s.replace(/[&<>"]/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function update() {
+    var n = parts.length, d = Object.keys(done).filter(function (k) { return done[k]; }).length;
+    document.getElementById("count").textContent = d + " / " + n + " 완료";
+  }
+  parts.forEach(function (p, i) {
+    var t = p.split("~"), name = t.length > 1 ? t[0] : "", addr = t.length > 1 ? t.slice(1).join("~") : t[0];
+    var card = document.createElement("div");
+    card.className = "card" + (done[i] ? " done" : "");
+    card.innerHTML =
+      '<div class="top"><div class="no">' + (i + 1) + '</div><div class="name">' + esc(name || addr) + '</div></div>' +
+      '<div class="addr">' + esc(addr) + '</div>' +
+      '<div class="btns">' +
+        '<a class="map" href="https://map.naver.com/p/search/' + encodeURIComponent(addr) + '">네이버지도</a>' +
+        '<button class="copy">주소복사</button>' +
+        '<button class="chk">' + (done[i] ? "취소" : "완료") + '</button>' +
+      '</div>';
+    var mapA = card.querySelector(".map");
+    mapA.onclick = function (e) {
+      // 폰에서는 네이버지도 앱을 먼저 열고, 앱이 없으면 웹 지도로 넘어감
+      if (!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return;
+      e.preventDefault();
+      var web = mapA.href, q = encodeURIComponent(addr);
+      var fb = setTimeout(function () { if (!document.hidden) location.href = web; }, 1500);
+      document.addEventListener("visibilitychange", function () { if (document.hidden) clearTimeout(fb); });
+      location.href = "nmap://search?query=" + q + "&appname=" + encodeURIComponent(location.href.split("#")[0]);
+    };
+    card.querySelector(".copy").onclick = function () {
+      (function () {
+        function fallback() {
+          var ta = document.createElement("textarea"); ta.value = addr; ta.style.position = "fixed"; ta.style.opacity = "0";
+          document.body.appendChild(ta); ta.focus(); ta.select();
+          try { document.execCommand("copy"); } catch (e) {}
+          document.body.removeChild(ta);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(addr).catch(fallback);
+        else fallback();
+      })();
+      this.textContent = "복사됨"; var b = this; setTimeout(function () { b.textContent = "주소복사"; }, 1200);
+    };
+    card.querySelector(".chk").onclick = function () {
+      done[i] = !done[i];
+      card.className = "card" + (done[i] ? " done" : "");
+      this.textContent = done[i] ? "취소" : "완료";
+      try { localStorage.setItem(key, JSON.stringify(done)); } catch (e) {}
+      update();
+    };
+    list.appendChild(card);
+  });
+  update();
+})();
+</script>
+</body>
+</html>
